@@ -394,6 +394,16 @@ class MailTests(ApiBase):
         self.assertEqual(m["content_text"], "코드 123")
         self.assertEqual([c[0] for c in srv.calls], ["GET"])  # 읽음 표시(PATCH)는 보내지 않는다
 
+    def test_forward_attachment_uses_forward_endpoint(self):
+        self.serve({"GET /forward/mails/9001": FakeResponse(200, {"data": {
+            "no": 9001, "message": {"content": "", "attachments": [{"part_id": "1.2", "name": "a.pdf", "size": 3}]}}})})
+        got = []
+        with hiworks.Hiworks(username="a@x.com", password="pw") as hw, tempfile.TemporaryDirectory() as d:
+            with patch.object(hw, "_raw", side_effect=lambda m, url, *a, **k: got.append(url) or SimpleNamespace(content=b"pdf")):
+                path = hw.download_attachment(9001, "1.2", Path(d), mailbox="f5001")
+            self.assertEqual(path.name, "a.pdf")
+        self.assertTrue(got[0].endswith("/forward/mails/9001/attachments/1.2"))
+
     def test_api_error_raises(self):
         self.serve({"GET /mailboxes": FakeResponse(401, errors("Unauthorized"))})
         with hiworks.Hiworks(username="a@x.com", password="pw") as hw:

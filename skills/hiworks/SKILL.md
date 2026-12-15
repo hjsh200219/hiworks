@@ -29,7 +29,7 @@ allowed-tools: Bash(uv run:*)
 | `HW vacation-request --start D [--end D] [--type 연차] [--half am\|pm] [--start-time HH:MM --end-time HH:MM] [--reason 사유] [--approver 이름] [--processor 이름] [--ref 이름] [--no-saved-line] [--yes]` | 휴가 신청. 결재선은 양식 기본선 + 저장한 결재선 + 이번 추가분. **`--yes` 없으면 서버 사전 검사 + 미리보기만** | POST |
 | `HW vacation-line show\|set\|add\|remove\|clear [--approver 이름] [--processor 이름] [--ref 이름]` | 휴가 결재선 저장·수정·삭제 — 이후 휴가 신청에 자동으로 들어간다 | 로컬 |
 | `HW today` | 아침 요약 — 안 읽은 메일·결재할 문서 수와 대기 문서 목록·오늘 일정·근무 체크·오늘 쉬는 팀원 | GET |
-| `HW mail send … [--attach 파일]… [--reply-to 번호 \| --forward 번호]` · `HW mail attachment <번호> <part_id\|all> [--dest 폴더]` | 첨부 보내기·답장·전달(원본 첨부 포함) · 첨부 받기 | POST·GET |
+| `HW mail send … [--attach 파일]… [--reply-to 번호 \| --forward 번호]` · `HW mail attachment <번호> <part_id\|all> [--dest 폴더] [--box f<번호>]` | 첨부 보내기·답장·전달(원본 첨부 포함) · 첨부 받기 | POST·GET |
 | `HW calendar list [--from D --to D]` · `HW calendar add --title T --start 'YYYY-MM-DD HH:MM' [--end …] [--all-day] [--yes]` · `HW calendar delete <id> --date D [--yes]` | 일정 조회·등록·삭제(등록·삭제는 미리보기 뒤 --yes) | GET·POST·DELETE |
 | `HW vacation-cancel --start D [--end D] [--reason 사유] [--yes]` | 휴가 취소 신청. **`--yes` 없으면 미리보기만** | POST |
 | `HW vacation-history [--year Y] [--lines]` | 내 휴가 신청 내역(+결재 문서 결재선) | GET |

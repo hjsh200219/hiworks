@@ -627,12 +627,14 @@ class Hiworks:
             raise HiworksApiError(r.status_code, err.get("title"), err.get("message"))
         return data
 
-    def download_attachment(self, no: int, part_id: str, dest: Path) -> Path:
-        """메일 첨부파일 하나를 dest 폴더에 받는다. 파일 이름은 메일에 적힌 이름(겹치면 번호를 붙인다)."""
-        meta = next((a for a in self.get_mail(no)["attachments"] if str(a["part_id"]) == str(part_id)), None)
+    def download_attachment(self, no: int, part_id: str, dest: Path, mailbox: str | None = None) -> Path:
+        """메일 첨부파일 하나를 dest 폴더에 받는다. 파일 이름은 메일에 적힌 이름(겹치면 번호를 붙인다).
+        포워딩 메일함(f<번호>)의 메일은 /forward/mails/{no}/attachments/{part} 로 받는다(2026-12-15 실측)."""
+        meta = next((a for a in self.get_mail(no, mailbox)["attachments"] if str(a["part_id"]) == str(part_id)), None)
         if meta is None:
             raise HiworksError(f"메일 {no} 에 첨부 {part_id} 가 없습니다.")
-        r = self._raw("GET", f"{MAIL_API}/mails/{int(no)}/attachments/{part_id}", MAIL_ORIGIN, accept="*/*", want_bytes=True)
+        prefix = "/forward" if forward_box_no(mailbox) else ""
+        r = self._raw("GET", f"{MAIL_API}{prefix}/mails/{int(no)}/attachments/{part_id}", MAIL_ORIGIN, accept="*/*", want_bytes=True)
         dest.mkdir(parents=True, exist_ok=True)
         name = Path(meta.get("name") or f"attachment-{part_id}").name
         path, i = dest / name, 1
@@ -1680,11 +1682,11 @@ def run_api_command(hw: "Hiworks", a) -> int:
             m.pop("content_html", None)
         emit(m)
     elif a.mail_cmd == "attachment":
-        atts = hw.get_mail(a.no)["attachments"]
+        atts = hw.get_mail(a.no, a.box)["attachments"]
         targets = atts if a.part == "all" else [x for x in atts if str(x["part_id"]) == a.part]
         if not targets:
             raise HiworksError(f"메일 {a.no} 에 받을 첨부가 없습니다(첨부: {[x['part_id'] for x in atts]}).")
-        emit({"saved": [str(hw.download_attachment(a.no, x["part_id"], Path(a.dest).expanduser())) for x in targets]})
+        emit({"saved": [str(hw.download_attachment(a.no, x["part_id"], Path(a.dest).expanduser(), a.box)) for x in targets]})
     elif a.mail_cmd == "send":
         body = Path(a.body_file).read_text(encoding="utf-8") if a.body_file else a.body
         if a.reply_to and a.forward:
@@ -1823,6 +1825,7 @@ def main() -> int:
     mat.add_argument("no", type=int)
     mat.add_argument("part", help="첨부 part_id 또는 all")
     mat.add_argument("--dest", default=str(Path.home() / "Downloads"), help="저장 폴더(기본 ~/Downloads)")
+    mat.add_argument("--box", help="포워딩 메일함의 메일이면 그 id(f<번호>)")
     md = m.add_parser("delete", help="메일 삭제(기본 휴지통 이동) — --yes 없으면 미리보기만")
     md.add_argument("no", type=int, nargs="+")
     md.add_argument("--permanent", action="store_true", help="완전 삭제(복구 불가)")
