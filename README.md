@@ -51,8 +51,8 @@ $HW forget                          # 키체인 항목·설정·세션 삭제
 $HW keychain-migrate                # (macOS) 옛 키체인 항목을 /usr/bin/security 전용으로 옮김
 
 # 메일 (결과는 JSON)
-$HW mail list [--box b0] [--subject 말] [--from 주소] [--limit 20] [--offset 0]
-$HW mail read <번호>
+$HW mail list [--box b0|f<번호>] [--subject 말] [--from 주소] [--limit 20] [--offset 0]
+$HW mail read <번호> [--box f<번호>]      # 포워딩 메일함 메일은 --box 필수
 $HW mail send --to a@x.com --subject 제목 --body 본문 --yes      # --yes 없으면 미리보기만
 $HW mail delete <번호>... [--permanent] --yes                     # 기본 휴지통 이동
 

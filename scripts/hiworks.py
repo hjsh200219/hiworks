@@ -568,24 +568,35 @@ class Hiworks:
         return self._api(method, f"{MAIL_API}{path}", MAIL_ORIGIN, body=body)
 
     def mailboxes(self) -> list[dict]:
-        return [{"id": b["no"], "name": b["name"]} for b in self._mail("GET", "/mailboxes").get("data", [])]
+        """내 메일함 + 포워딩 메일함(다른 주소로 온 메일을 받아 보는 함, id 는 f<forwarder 번호>)."""
+        boxes = [{"id": b["no"], "name": b["name"]} for b in self._mail("GET", "/mailboxes").get("data", [])]
+        return boxes + [{"id": f"f{b['forward_office_user_no']}", "name": f"포워딩: {b['name']} ({b['forwarder_mail_id']})",
+                         "forward": True} for b in self._mail("GET", "/forward/mailboxes").get("data", [])]
 
     def list_mails(self, mailbox: str = "b0", limit: int = 20, offset: int = 0,
                    subject: str | None = None, sender: str | None = None) -> dict:
-        """메일 목록. mailbox 는 b0 받은·b1 보낸·b2 보낼·b3 임시·b4 스팸·b5 휴지통 또는 사용자 메일함 id."""
-        body = {"mailbox_id": mailbox}
+        """메일 목록. mailbox 는 b0 받은·b1 보낸·b2 보낼·b3 임시·b4 스팸·b5 휴지통, 사용자 메일함 id,
+        또는 포워딩 메일함 f<번호>(웹메일 실측 2026-12-15: /forward/mails/search + forwarder_office_user_no, 최신순)."""
+        fwd = forward_box_no(mailbox)
+        body = {"forwarder_office_user_no": fwd} if fwd else {"mailbox_id": mailbox}
         if subject:
             body["subject"] = subject
         if sender:
             body["from"] = sender
-        d = self._mail("POST", f"/mails/search?page[limit]={int(limit)}&page[offset]={int(offset)}", body)
+        page_q = f"page[limit]={int(limit)}&page[offset]={int(offset)}"
+        path = f"/forward/mails/search?{page_q}&sort[received_date]=desc" if fwd else f"/mails/search?{page_q}"
+        d = self._mail("POST", path, body)
         page = (d.get("meta") or {}).get("page") or {}
         return {"total": page.get("total"), "offset": page.get("offset"), "limit": page.get("limit"),
-                "items": [summarize_mail(m) for m in d.get("data", [])]}
+                "items": [summarize_mail({**m, "mailbox_id": mailbox} if fwd else m) for m in d.get("data", [])]}
 
-    def get_mail(self, no: int) -> dict:
-        """메일 본문. API 로 읽어도 읽음 표시는 바뀌지 않는다(2026-10-01 실측)."""
-        m = self._mail("GET", f"/mails/{int(no)}").get("data") or {}
+    def get_mail(self, no: int, mailbox: str | None = None) -> dict:
+        """메일 본문. API 로 읽어도 읽음 표시는 바뀌지 않는다(2026-10-01 실측 — 웹메일은 따로 PATCH is_read 를 보낸다).
+        포워딩 메일함(f<번호>)의 메일은 번호 체계가 달라 /forward/mails/{no} 로 읽는다."""
+        prefix = "/forward" if forward_box_no(mailbox) else ""
+        m = self._mail("GET", f"{prefix}/mails/{int(no)}").get("data") or {}
+        if prefix:
+            m = {**m, "mailbox_id": mailbox}
         out = summarize_mail(m)
         msg = m.get("message") or {}
         out["content_html"] = msg.get("content", "")
@@ -1422,6 +1433,12 @@ def quote_original(m: dict) -> str:
     return f"<br><br><div>{head}</div><blockquote>{m.get('content_html') or ''}</blockquote>"
 
 
+def forward_box_no(mailbox: str | None) -> int | None:
+    """포워딩 메일함 id(f5001)면 forwarder 번호, 아니면 None. 일반 메일함 id 는 b0·b1… 또는 숫자다."""
+    m = re.fullmatch(r"f(\d+)", mailbox or "")
+    return int(m.group(1)) if m else None
+
+
 def summarize_mail(m: dict) -> dict:
     return {"no": m.get("no"), "mailbox": m.get("mailbox_id"), "from": m.get("from"), "to": m.get("to_address", []),
             "cc": m.get("cc_address", []), "subject": m.get("subject"), "received": m.get("received_date"),
@@ -1658,7 +1675,7 @@ def run_api_command(hw: "Hiworks", a) -> int:
     elif a.mail_cmd == "list":
         emit(hw.list_mails(a.box, a.limit, a.offset, a.subject, a.sender))
     elif a.mail_cmd == "read":
-        m = hw.get_mail(a.no)
+        m = hw.get_mail(a.no, a.box)
         if not a.html:
             m.pop("content_html", None)
         emit(m)
@@ -1780,7 +1797,7 @@ def main() -> int:
     m = sub.add_parser("mail", help="메일 — 결과는 JSON").add_subparsers(dest="mail_cmd", required=True)
     m.add_parser("boxes", help="메일함 목록")
     ml = m.add_parser("list", help="메일 목록")
-    ml.add_argument("--box", default="b0", help="b0 받은(기본)·b1 보낸·b2 보낼·b3 임시·b4 스팸·b5 휴지통")
+    ml.add_argument("--box", default="b0", help="b0 받은(기본)·b1 보낸·b2 보낼·b3 임시·b4 스팸·b5 휴지통 · 포워딩 메일함 f<번호>(mail boxes 로 확인)")
     ml.add_argument("--limit", type=int, default=20)
     ml.add_argument("--offset", type=int, default=0)
     ml.add_argument("--subject", help="제목에 들어간 말")
@@ -1788,6 +1805,7 @@ def main() -> int:
     mr = m.add_parser("read", help="메일 본문(읽음 표시는 바뀌지 않는다)")
     mr.add_argument("no", type=int)
     mr.add_argument("--html", action="store_true", help="HTML 본문도 함께")
+    mr.add_argument("--box", help="포워딩 메일함의 메일이면 그 id(f<번호>) — 번호 체계가 달라 꼭 줘야 한다")
     ms = m.add_parser("send", help="메일 발송 — --yes 없으면 미리보기만")
     ms.add_argument("--to", help="받는 사람(쉼표로 여러 명). 답장이면 생략 시 원래 보낸 사람")
     ms.add_argument("--cc", default="")

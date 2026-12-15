@@ -18,9 +18,9 @@ allowed-tools: Bash(uv run:*)
 | `HW login` | 저장 세션을 무시하고 새로 로그인 | 로그인 |
 | `HW get <url>` | 세션으로 인증된 GET, 본문 앞 2000자(`--max N`) | GET |
 | `HW forget` | 키체인 항목·설정·세션 삭제 | 없음 |
-| `HW mail boxes` | 메일함 목록(b0 받은·b1 보낸·b2 보낼·b3 임시·b4 스팸·b5 휴지통) | GET |
+| `HW mail boxes` | 메일함 목록(b0 받은·b1 보낸·b2 보낼·b3 임시·b4 스팸·b5 휴지통) + 포워딩 메일함(`f<번호>`, 예: 공용 주소 team 으로 온 메일) | GET |
 | `HW mail list [--box b0] [--limit 20] [--offset 0] [--subject 말] [--from 주소]` | 메일 목록 `{total, items[]}` | POST |
-| `HW mail read <no> [--html]` | 메일 본문(`content_text`). 읽음 표시는 안 바뀐다 | GET |
+| `HW mail read <no> [--html] [--box f<번호>]` | 메일 본문(`content_text`). 읽음 표시는 안 바뀐다. 포워딩 메일함의 메일은 `--box` 필수(번호 체계가 다름) | GET |
 | `HW mail send --to a,b --subject 제목 (--body 본문 \| --body-file 파일) [--cc] [--bcc] [--html] [--yes]` | 발송. **`--yes` 없으면 미리보기만** | POST |
 | `HW mail delete <no>... [--permanent] [--yes]` | 기본 휴지통 이동, `--permanent` 는 완전 삭제. **`--yes` 없으면 미리보기만** | POST |
 | `HW vacation` | 내 휴가 종류별 발생·사용·잔여 | GET |

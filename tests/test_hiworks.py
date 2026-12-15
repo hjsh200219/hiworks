@@ -363,6 +363,37 @@ class MailTests(ApiBase):
         self.assertEqual(body, {"mailbox_id": "b1", "subject": "s", "from": "z@x.com"})
         self.assertEqual((out["total"], out["items"][0]["no"]), (1, 1))
 
+    FWD_BOXES = FakeResponse(200, {"data": [{"no": 77, "name": "팀공용", "forward_office_user_no": 5001,
+                                             "forwarder_mail_id": "team", "is_active_receive": True}]})
+
+    def test_boxes_include_forward_mailboxes_with_f_prefixed_id(self):
+        self.serve({"GET /forward/mailboxes": self.FWD_BOXES,
+                    "GET /v2/mailboxes": FakeResponse(200, {"data": [{"no": "b0", "name": "받은 메일함"}]})})
+        with hiworks.Hiworks(username="a@x.com", password="pw") as hw:
+            boxes = hw.mailboxes()
+        self.assertEqual(boxes, [{"id": "b0", "name": "받은 메일함"},
+                                 {"id": "f5001", "name": "포워딩: 팀공용 (team)", "forward": True}])
+
+    def test_list_forward_box_uses_forward_search_with_forwarder_no(self):
+        # 웹메일 실측(2026-12-15): 포워딩 메일함 목록은 /forward/mails/search + forwarder_office_user_no 로 거른다
+        srv = self.serve({"POST /forward/mails/search": FakeResponse(200, {
+            "meta": {"page": {"total": 1, "offset": 0, "limit": 3}},
+            "data": [{"no": 9001, "subject": "인증 메일", "is_new": True}]})})
+        with hiworks.Hiworks(username="a@x.com", password="pw") as hw:
+            out = hw.list_mails("f5001", limit=3, subject="인증")
+        method, url, body = srv.calls[-1]
+        self.assertIn("/forward/mails/search?page[limit]=3&page[offset]=0&sort[received_date]=desc", url)
+        self.assertEqual(body, {"forwarder_office_user_no": 5001, "subject": "인증"})
+        self.assertEqual((out["total"], out["items"][0]["no"], out["items"][0]["mailbox"]), (1, 9001, "f5001"))
+
+    def test_read_forward_mail_uses_forward_endpoint_and_does_not_mark_read(self):
+        srv = self.serve({"GET /forward/mails/9001": FakeResponse(200, {"data": {
+            "no": 9001, "subject": "s", "message": {"content": "<p>코드 <b>123</b></p>", "attachments": []}}})})
+        with hiworks.Hiworks(username="a@x.com", password="pw") as hw:
+            m = hw.get_mail(9001, mailbox="f5001")
+        self.assertEqual(m["content_text"], "코드 123")
+        self.assertEqual([c[0] for c in srv.calls], ["GET"])  # 읽음 표시(PATCH)는 보내지 않는다
+
     def test_api_error_raises(self):
         self.serve({"GET /mailboxes": FakeResponse(401, errors("Unauthorized"))})
         with hiworks.Hiworks(username="a@x.com", password="pw") as hw:
